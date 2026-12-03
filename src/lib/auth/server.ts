@@ -6,7 +6,8 @@
  *
  * The app runs its own Better Auth at `/api/auth/*`, so the session cookie stays
  * on this app's own origin. Sign-in federates to the shared **Grok auth broker**
- * (`GROK_AUTH_ISSUER`) via the `genericOAuth` plugin — the broker brokers the
+ * (`GROK_AUTH_ISSUER`) via the `genericOAuth` plugin (Better Auth 1.7: providers
+ * are first-class social providers, started with `signIn.social`) — the broker brokers the
  * upstream sign-in methods (Google, X, …) and holds their shared secrets; this
  * app only holds its own client id/secret and names the upstream it wants via
  * each provider's `idp` hint.
@@ -38,6 +39,7 @@ import { Pool } from "pg";
 import { ensureDbReady, getPglite } from "../db";
 import { emailAndPasswordEnabled } from "./email-password";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
+import { legacyOAuthCallbackPath } from "./legacy-callback.server";
 import { GROK_PROVIDERS } from "./providers";
 import { pgliteDialect } from "./pglite-dialect";
 import {
@@ -168,6 +170,8 @@ const grokOAuthPlugin = authConfigured
         // `prompt=select_account`, the user always gets the account chooser
         // and can pick (or switch) which account to sign in with.
         authorizationUrlParams: { idp, prompt: "login" },
+        // Better Auth 1.7 sends PKCE (S256) by default; the broker advertises
+        // `code_challenge_methods_supported: ["S256"]`, so leave it on.
       })),
     })
   : null;
@@ -192,6 +196,12 @@ export const auth = betterAuth({
   // never merges them into one user — they stay separate identities.
   account: {
     encryptOAuthTokens: true,
+    // OAuth state lives in the verification table, bound to a signed state
+    // cookie. This is Better Auth's default whenever a database is configured;
+    // it is pinned here so it never silently flips to "cookie". The 1.7.7+ fixes
+    // close GHSA-965c-763c-88jm (Magic Link — not used here) and
+    // GHSA-r4xp-prcw-77qf (OAuth Proxy + cookie state — not used here).
+    storeStateStrategy: "database",
     accountLinking: {
       enabled: true,
       trustedProviders: [
@@ -237,6 +247,13 @@ export const auth = betterAuth({
     // One genericOAuth provider per upstream (when auth is on), all federating
     // to the broker with the SAME client and differing only by the `idp` hint.
     ...(grokOAuthPlugin ? [grokOAuthPlugin] : []),
+
+    // Keep the broker-registered `/api/auth/oauth2/callback/<id>` redirect URI
+    // (Better Auth 1.7 moved generic OAuth to `/callback/<id>`). Must come
+    // after the genericOAuth plugin.
+    ...(grokOAuthPlugin
+      ? [legacyOAuthCallbackPath(GROK_PROVIDERS.map((p) => p.providerId))]
+      : []),
 
     // Accept `Authorization: Bearer <session-token>` as an alternative to the
     // cookie. Needed for the LIVE PREVIEW: the app runs in an embedded iframe
