@@ -97,6 +97,10 @@ const explicitBaseURL = env("BETTER_AUTH_URL");
 // Explicit `string[]` (not a readonly tuple) — Better Auth's DynamicBaseURLConfig
 // requires a mutable `allowedHosts: string[]`.
 const previewAllowedHosts: string[] = [...PREVIEW_ALLOWED_HOSTS];
+// PekAI's public production origin. Trusted even without `BETTER_AUTH_URL` so a
+// deploy that only injects the per-app client still accepts its own origin.
+const APP_PUBLIC_HOST = "pekai.grok.me";
+const APP_PUBLIC_ORIGINS: string[] = [`https://${APP_PUBLIC_HOST}`];
 // Local `npm run dev` (port 8080 contract). Browsers may send Origin as any of
 // these for the same server — trusting only `localhost` rejects `127.0.0.1` and
 // breaks email/password with "Invalid origin".
@@ -108,7 +112,7 @@ const LOCAL_DEV_ORIGINS: string[] = [
 const baseURL = explicitBaseURL ?? {
   // Include loopback hosts so dynamic baseURL resolves for local email/password
   // (not only the preview wildcard).
-  allowedHosts: [...previewAllowedHosts, "localhost", "127.0.0.1", "[::1]"],
+  allowedHosts: [...previewAllowedHosts, APP_PUBLIC_HOST, "localhost", "127.0.0.1", "[::1]"],
   // `auto` → trust both http:// and https:// expansions of allowedHosts
   // (preview is https; local dev is http).
   protocol: "auto" as const,
@@ -118,12 +122,13 @@ const baseURL = explicitBaseURL ?? {
 // Origins Better Auth accepts on credentialed POSTs (sign-up/sign-in, etc.).
 // Missing entries here surface as FORBIDDEN "Invalid origin".
 const trustedOrigins: string[] = explicitBaseURL
-  ? [explicitBaseURL, ...LOCAL_DEV_ORIGINS]
+  ? [explicitBaseURL, ...APP_PUBLIC_ORIGINS, ...LOCAL_DEV_ORIGINS]
   : [
       // Host wildcards (matched against Origin's host)
       ...previewAllowedHosts,
       // Full-origin wildcards (matched against Origin)
       ...previewAllowedHosts.flatMap((host) => [`https://${host}`, `http://${host}`]),
+      ...APP_PUBLIC_ORIGINS,
       ...LOCAL_DEV_ORIGINS,
     ];
 
@@ -231,6 +236,14 @@ export const auth = betterAuth({
   // Secure + the names ourselves. (Browsers allow Secure cookies on
   // `http://localhost`, so local dev still works.)
   advanced: {
+    // Better Auth 1.7 ignores `x-forwarded-host` / `x-forwarded-proto` for the
+    // dynamic baseURL unless this is on. The live-preview proxy reaches Vite as
+    // `localhost:8080` and carries the public `*.grok-sandbox.com` host only in
+    // `x-forwarded-host`, so without it the redirect_uri becomes
+    // `http://localhost:8080/...` and the broker rejects it. The forwarded host
+    // is still validated against `allowedHosts` above; deployed apps set
+    // `BETTER_AUTH_URL`, which takes precedence over request headers.
+    trustedProxyHeaders: true,
     useSecureCookies: false,
     defaultCookieAttributes: { secure: true, sameSite: "lax", path: "/" },
     cookies: {
