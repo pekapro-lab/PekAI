@@ -50,7 +50,11 @@ function Login() {
             <p className="text-sm text-stone-400">Has iniciado sesión como:</p>
             <div className="flex items-center gap-3">
               {user.profileImageUrl ? (
-                <img src={user.profileImageUrl} alt="" className="h-10 w-10 rounded-full object-cover" />
+                <img
+                  src={user.profileImageUrl}
+                  alt=""
+                  className="h-10 w-10 rounded-full object-cover"
+                />
               ) : (
                 <span className="grid h-10 w-10 place-items-center rounded-full bg-stone-700 font-semibold">
                   {(user.displayName ?? user.primaryEmail ?? "?").charAt(0).toUpperCase()}
@@ -58,7 +62,9 @@ function Login() {
               )}
               <div className="min-w-0">
                 <p className="truncate font-medium">{user.displayName ?? "Sin nombre"}</p>
-                <p className="truncate text-sm text-stone-400">{user.primaryEmail ?? "Sin email"}</p>
+                <p className="truncate text-sm text-stone-400">
+                  {user.primaryEmail ?? "Sin email"}
+                </p>
               </div>
             </div>
             <button
@@ -92,7 +98,10 @@ function Login() {
           </p>
         )}
 
-        <Link to="/" className="block text-center text-sm text-stone-400 underline-offset-4 hover:underline">
+        <Link
+          to="/"
+          className="block text-center text-sm text-stone-400 underline-offset-4 hover:underline"
+        >
           Volver a PekAI
         </Link>
       </div>
