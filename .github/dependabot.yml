@@ -4,8 +4,3 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    ignore:
-      - dependency-name: "better-auth"
-        versions: [">=1.7.0"]
-      - dependency-name: "@better-auth/*"
-        versions: [">=1.7.0"]
