@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -90,9 +90,16 @@ test("only a divergence warns the smoke verdict", () => {
   }
 });
 
-test("the build side resolves the template's shipped app-env", () => {
-  assert.equal(buildAuthEnabled(projectRoot(), {}), false);
-  assert.equal(buildAuthEnabled(projectRoot(), { VITE_AUTH_ENABLED: "true" }), true);
+test("the build side resolves the shipped app-env", () => {
+  // Fixture workspace, not this app's real .grok/app-env.json: whether this
+  // app ships sign-in on or off must not decide what the resolver returns.
+  const root = mkdtempSync(join(tmpdir(), "auth-invariant-"));
+  mkdirSync(join(root, ".grok"), { recursive: true });
+  writeFileSync(join(root, ".grok/app-env.json"), '{"VITE_AUTH_ENABLED":"false"}');
+  assert.equal(buildAuthEnabled(root, {}), false);
+  assert.equal(buildAuthEnabled(root, { VITE_AUTH_ENABLED: "true" }), true);
+  const bare = mkdtempSync(join(tmpdir(), "auth-invariant-bare-"));
+  assert.equal(buildAuthEnabled(bare, {}), true);
 });
 
 test("the CLI reports rather than silently passing when run via a symlink", async () => {

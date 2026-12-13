@@ -58,8 +58,15 @@ test("non-.sql entries are dropped (readdir also yields the auth/ directory)", (
 
 test("the auth schema ships outside the globbed directory", () => {
   const migrationsDir = join(projectRoot(), "migrations");
-  assert.deepEqual(pendingMigrations(readdirSync(migrationsDir), []), []);
   assert.ok(readdirSync(join(migrationsDir, "auth")).includes("0001_auth.sql"));
+  // Sign-in off: nothing is copied up, so the globbed directory is empty.
+  // Sign-in on: the verbatim copy is the one file allowed up there (the
+  // byte-identity check below pins it to its source).
+  const pending = pendingMigrations(readdirSync(migrationsDir), []).map((m) => m.name);
+  assert.ok(
+    pending.every((name) => name === AUTH_MIGRATION),
+    `unexpected migrations copied up: ${pending.join(", ")}`,
+  );
 });
 
 test("this workspace's auth schema copy is byte-identical to its source", () => {
