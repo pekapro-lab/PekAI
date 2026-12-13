@@ -30,7 +30,12 @@ export default tseslint.config(
       "react-refresh": reactRefresh,
     },
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      // Classic hooks rules only. eslint-plugin-react-hooks v7 (needed for
+      // eslint 10 peer support) expands `recommended` with the React
+      // Compiler rule set, which flags existing patterns in the voice
+      // session hooks; adopt those deliberately, not via a peer-dep fix.
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
       "react-refresh/only-export-components": [
         "warn",
         { allowConstantExport: true },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -59,8 +59,15 @@ test("an explicit process-env override wins over the file", () => {
   assert.equal(merged.PATH, "/usr/bin");
 });
 
-test("the template ships auth off", () => {
-  assert.deepEqual(readAppEnv(projectRoot()), { VITE_AUTH_ENABLED: "false" });
+test("the shipped app-env only carries VITE_ string entries", () => {
+  // Whether sign-in ships on or off is this app's choice (login route or
+  // not); what must hold either way is that the file the wrapper reads is a
+  // clean set of VITE_ entries for the wrapper to apply.
+  const shipped = readAppEnv(projectRoot());
+  for (const [key, value] of Object.entries(shipped)) {
+    assert.ok(key.startsWith("VITE_"), key);
+    assert.equal(typeof value, "string", key);
+  }
 });
 
 test("vite loadEnv resolves the wrapped value", () => {
@@ -73,9 +80,20 @@ test("vite loadEnv resolves the wrapped value", () => {
   assert.equal(merged.VITE_AUTH_ENABLED, "false");
 });
 
+// A throwaway workspace whose app-env ships auth off, with its own copy of
+// the wrapper: the wrapper resolves .grok/app-env.json relative to its own
+// location, so running the repo's copy would read this app's real setting.
+function makeWrapperWorkspace() {
+  const root = makeWorkspace('{"VITE_AUTH_ENABLED":"false"}');
+  mkdirSync(join(root, "scripts"), { recursive: true });
+  copyFileSync(WRAPPER, join(root, "scripts/with-app-env.mjs"));
+  return root;
+}
+
 test("the wrapped command runs with the app env applied", async () => {
+  const root = makeWrapperWorkspace();
   const { stdout } = await execFileAsync(process.execPath, [
-    WRAPPER,
+    join(root, "scripts/with-app-env.mjs"),
     process.execPath,
     "-e",
     PRINT_FLAG,
@@ -116,8 +134,9 @@ test("a signal-killed command is never reported as success", async () => {
 test("the CLI still runs when invoked through a symlinked path", async () => {
   // node realpaths import.meta.url but not process.argv[1], so a raw comparison
   // turns the wrapper into a no-op that exits 0 without starting anything.
+  const root = makeWrapperWorkspace();
   const link = join(mkdtempSync(join(tmpdir(), "app-env-link-")), "scripts");
-  symlinkSync(join(projectRoot(), "scripts"), link);
+  symlinkSync(join(root, "scripts"), link);
   const { stdout } = await execFileAsync(process.execPath, [
     join(link, "with-app-env.mjs"),
     process.execPath,
